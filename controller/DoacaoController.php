@@ -4,209 +4,187 @@ namespace controller;
 
 use Exception;
 use service\DoacaoService;
-use template\DoacaoTemplate;
 
 class DoacaoController
 {
     private DoacaoService $doacaoService;
-    private DoacaoTemplate $doacaoTemplate;
 
     public function __construct()
     {
         $this->doacaoService = new DoacaoService();
-        $this->doacaoTemplate = new DoacaoTemplate();
+        header('Content-Type: application/json; charset=utf-8');
     }
 
-    // Página inicial - lista todos as doações
+    // Rota padrão -> listar
     public function index()
     {
-        $this->listar();
+        return $this->listar();
     }
 
-    // Listar todos as doações
+    // LISTAR TODOS
     public function listar()
     {
         try {
-            $doacoesSemInstituicao = $this->doacaoService->listarSemInstituicao();
-            $doacoesComInstituicao = $this->doacaoService->listarComInstituicao();
-
-            $this->doacaoTemplate->listar($doacoesSemInstituicao, $doacoesComInstituicao);
+            $doacoes = $this->doacaoService->listarTodos();
+            return $this->json(true, "Lista de doações obtida com sucesso", $doacoes);
         } catch (Exception $e) {
-            $this->doacaoTemplate->erro($e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Exibir formulário de cadastro
-    public function novo()
-    {
-        $doadores = (new \service\DoadorService())->listarTodos();
-
-        $this->doacaoTemplate->formulario([], null, false, null, $doadores);
-    }
-
-
-    // Processar cadastro de uma nova doação
+    // CRIAR
     public function criar()
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: /doacao/novo');
-            exit;
-        }
-
         try {
-            $doacao = $this->doacaoService->criarDoacao($_POST);
-            print_r($doacao);
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use POST.");
+            }
 
-            // Redirecionar com sucesso
-            $_SESSION['sucesso'] = 'Doação efetuada com sucesso!';
-            header('Location: /sysmeal/doacao/listar');
-            exit;
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+            $doacao = $this->doacaoService->criarDoacao($dados);
+
+            return $this->json(true, "Doação criada com sucesso", $doacao);
         } catch (Exception $e) {
-            // Exibir formulário com erro
-            $this->doacaoTemplate->formulario($_POST, $e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Exibir detalhes de uma doação
+    // BUSCAR POR ID
     public function ver()
     {
-        $id = $this->getId();
-
         try {
+            $id = $this->getId();
             $doacao = $this->doacaoService->buscarPorId($id);
-            $this->doacaoTemplate->detalhes($doacao);
+
+            return $this->json(true, "Doação encontrada", $doacao);
         } catch (Exception $e) {
-            $this->doacaoTemplate->erro($e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    public function solicitar($id)
+    // ATUALIZAR
+    public function atualizar()
     {
         try {
-            // Buscar a doação pelo ID
-            $doacao = $this->doacaoService->buscarPorId($id);
+            if ($_SERVER['REQUEST_METHOD'] !== 'PUT' && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use PUT ou POST.");
+            }
 
-            // Buscar todas as instituições para popular o select
+            $id = $this->getId();
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+            $doacao = $this->doacaoService->atualizarDoacao($id, $dados);
+
+            return $this->json(true, "Doação atualizada com sucesso", $doacao);
+        } catch (Exception $e) {
+            return $this->json(false, $e->getMessage());
+        }
+    }
+
+    // PATCH - atualização parcial
+    public function patch()
+    {
+        try {
+            if ($_SERVER['REQUEST_METHOD'] !== 'PATCH') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use PATCH.");
+            }
+
+            $id = $this->getId();
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+            $doacao = $this->doacaoService->patchDoacao($id, $dados);
+
+            return $this->json(true, "Doação atualizada parcialmente com sucesso", $doacao);
+        } catch (Exception $e) {
+            return $this->json(false, $e->getMessage());
+        }
+    }
+
+    // EXCLUIR
+    public function excluir()
+    {
+        try {
+            if ($_SERVER['REQUEST_METHOD'] !== 'DELETE') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use DELETE.");
+            }
+
+            $id = $this->getId();
+            $this->doacaoService->excluirDoacao($id);
+
+            return $this->json(true, "Doação excluída com sucesso");
+        } catch (Exception $e) {
+            return $this->json(false, $e->getMessage());
+        }
+    }
+
+    // SOLICITAR DOAÇÃO PARA INSTITUIÇÃO
+    public function solicitar()
+    {
+        try {
+            $id = $this->getId();
             $instituicoes = (new \service\InstituicaoService())->listarTodos();
+            $doacao = $this->doacaoService->buscarPorId($id);
 
-            // Reaproveita o formulário passando $solicitar = true
-            $this->doacaoTemplate->formulario(
-                $doacao->toArray(), // dados da doação
-                null,               // nenhum erro inicial
-                false,              // não é edição completa, só solicitar
-                $id,                // id da doação
-                [],                 // doadores vazios
-                $instituicoes,      // instituições para o select
-                true                // parâmetro $solicitar
-            );
+            return $this->json(true, "Informações obtidas com sucesso", [
+                "doacao" => $doacao,
+                "instituicoes" => $instituicoes
+            ]);
         } catch (Exception $e) {
-            $this->doacaoTemplate->erro($e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    public function confirmarSolicitacao($id)
+    // CONFIRMAR SOLICITAÇÃO
+    public function confirmarSolicitacao()
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: /sysmeal/doacao/listar');
-            exit;
-        }
-
         try {
-            $instituicaoId = $_POST['instituicao_id'] ?? null;
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use POST.");
+            }
+
+            $id = $this->getId();
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+            $instituicaoId = $dados['instituicao_id'] ?? null;
+
             if (!$instituicaoId) {
-                throw new \Exception("Selecione uma instituição.");
+                throw new Exception("instituicao_id é obrigatório");
             }
 
             $this->doacaoService->solicitarDoacao($id, $instituicaoId);
 
-            $_SESSION['sucesso'] = "Solicitação de doação realizada com sucesso!";
-            header('Location: /sysmeal/doacao/listar');
-            exit;
-        } catch (\Exception $e) {
-            // Reexibir formulário com erro
-            $doacao = $this->doacaoService->buscarPorId($id);
-            $instituicoes = (new \service\InstituicaoService())->listarTodos();
-
-            $this->doacaoTemplate->formulario(
-                $doacao->toArray(),
-                $e->getMessage(),
-                false,
-                $id,
-                [],
-                $instituicoes,
-                true
-            );
-        }
-    }
-
-    // Exibir formulário de edição
-    public function editar()
-    {
-        $id = $this->getId();
-        try {
-            $doacao = $this->doacaoService->buscarPorId($id);
-
-            $doadores = (new \service\DoadorService())->listarTodos();
-            $instituicoes = (new \service\InstituicaoService())->listarTodos();
-
-            $this->doacaoTemplate->formulario($doacao->toArray(), null, true, $id, $doadores, $instituicoes);
+            return $this->json(true, "Solicitação realizada com sucesso!");
         } catch (Exception $e) {
-            $this->doacaoTemplate->erro($e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Processar atualização de doador
-    public function atualizar()
-    {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: /doacao/listar');
-            exit;
-        }
-
-        $id = $this->getId();
-
-        try {
-            $doacao = $this->doacaoService->atualizarDoacao($id, $_POST);
-
-            $_SESSION['sucesso'] = 'Doação atualizada com sucesso!';
-            header('Location: /sysmeal/doacao/listar/' . $doacao->getId());
-            exit;
-        } catch (Exception $e) {
-            $this->doacaoTemplate->formulario($_POST, $e->getMessage(), true, $id);
-        }
-    }
-
-    // Excluir doador
-    public function excluir()
-    {
-        $id = $this->getId();
-
-        try {
-            $this->doacaoService->excluirDoacao($id);
-
-            $_SESSION['sucesso'] = 'Doação excluída com sucesso!';
-            header('Location: /sysmeal/doacao/listar');
-            exit;
-        } catch (Exception $e) {
-            $_SESSION['erro'] = $e->getMessage();
-            header('Location: /sysmeal/doacao/ver/' . $id);
-            exit;
-        }
-    }
-
-    // Método auxiliar para solicitar ID da URL
+    // MÉTODO AUXILIAR PARA PEGAR ID
     private function getId()
     {
-        if (!isset($_GET['param'])) {
-            throw new Exception("Parâmetro não fornecido");
+        if (isset($_GET['id']) && is_numeric($_GET['id'])) {
+            return (int) $_GET['id'];
         }
 
-        $parts = explode('/', $_GET['param']); // ["doador", "excluir", "2"]
-
-        if (isset($parts[2]) && is_numeric($parts[2])) {
-            return (int)$parts[2];
+        if (isset($_GET['param'])) {
+            $parts = explode('/', $_GET['param']);
+            if (isset($parts[2]) && is_numeric($parts[2])) {
+                return (int) $parts[2];
+            }
         }
 
         throw new Exception("ID não fornecido ou inválido");
+    }
+
+    // JSON padronizado
+    private function json(bool $status, string $mensagem, $dados = null)
+    {
+        return [
+            "status" => $status,
+            "mensagem" => $mensagem,
+            "dados" => $dados
+        ];
     }
 }

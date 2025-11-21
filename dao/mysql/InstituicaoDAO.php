@@ -25,7 +25,7 @@ class InstituicaoDAO implements IInstituicaoDAO
                 $instituicao->getEndereco()
             ]);
         } catch (PDOException $e) {
-            throw new Exception("Erro ao criar instituição: " . $e->getMessage());
+            throw new Exception("Erro ao criar instituição.");
         }
     }
 
@@ -34,12 +34,14 @@ class InstituicaoDAO implements IInstituicaoDAO
         $sql = "SELECT * FROM instituicoes WHERE id = ?";
         try {
             $result = $this->db->executar($sql, [$id]);
+
             if (empty($result)) {
                 return null;
             }
+
             return Instituicao::fromArray($result[0]);
         } catch (PDOException $e) {
-            throw new Exception("Erro ao buscar instituição: " . $e->getMessage());
+            throw new Exception("Erro ao buscar instituição.");
         }
     }
 
@@ -48,12 +50,14 @@ class InstituicaoDAO implements IInstituicaoDAO
         $sql = "SELECT * FROM instituicoes";
         try {
             $result = $this->db->executar($sql);
+
             if (empty($result)) {
                 return [];
             }
+
             return array_map(fn($row) => Instituicao::fromArray($row), $result);
         } catch (PDOException $e) {
-            throw new Exception("Erro ao buscar instituições: " . $e->getMessage());
+            throw new Exception("Erro ao listar instituições.");
         }
     }
 
@@ -67,7 +71,7 @@ class InstituicaoDAO implements IInstituicaoDAO
                 $instituicao->getId()
             ]);
         } catch (PDOException $e) {
-            throw new Exception("Erro ao atualizar instituição: " . $e->getMessage());
+            throw new Exception("Erro ao atualizar instituição.");
         }
     }
 
@@ -77,7 +81,7 @@ class InstituicaoDAO implements IInstituicaoDAO
         try {
             return $this->db->executar($sql, [$id]);
         } catch (PDOException $e) {
-            throw new Exception("Erro ao deletar instituição: " . $e->getMessage());
+            throw new Exception("Erro ao deletar instituição.");
         }
     }
 
@@ -86,12 +90,14 @@ class InstituicaoDAO implements IInstituicaoDAO
         $sql = "SELECT * FROM instituicoes WHERE endereco LIKE ?";
         try {
             $result = $this->db->executar($sql, ["%$endereco%"]);
+
             if (empty($result)) {
                 return [];
             }
+
             return array_map(fn($row) => Instituicao::fromArray($row), $result);
         } catch (PDOException $e) {
-            throw new Exception("Erro ao buscar instituições por endereço: " . $e->getMessage());
+            throw new Exception("Erro ao buscar instituições por endereço.");
         }
     }
 }

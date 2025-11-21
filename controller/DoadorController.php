@@ -4,141 +4,144 @@ namespace controller;
 
 use Exception;
 use service\DoadorService;
-use template\DoadorTemplate;
 
 class DoadorController
 {
     private DoadorService $doadorService;
-    private DoadorTemplate $doadorTemplate;
 
     public function __construct()
     {
         $this->doadorService = new DoadorService();
-        $this->doadorTemplate = new DoadorTemplate();
+        header('Content-Type: application/json; charset=utf-8');
     }
 
-    // Página inicial - lista todos os doadores
+    // Rota padrão -> listar
     public function index()
     {
-        $this->listar();
+        return $this->listar();
     }
 
-    // Listar todos os doadores
+    // LISTAR TODOS
     public function listar()
     {
         try {
             $doadores = $this->doadorService->listarTodos();
-            $this->doadorTemplate->listar($doadores);
+            return $this->json(true, "Lista de doadores obtida com sucesso", $doadores);
         } catch (Exception $e) {
-            $this->doadorTemplate->erro($e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Exibir formulário de cadastro
-    public function novo()
-    {
-        $this->doadorTemplate->formulario();
-    }
-
-    // Processar cadastro de novo doador
     public function criar()
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: /doador/novo');
-            exit;
-        }
-
         try {
-            $doador = $this->doadorService->criarDoador($_POST);
-            print_r($doador);
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use POST.");
+            }
 
-            // Redirecionar com sucesso
-            $_SESSION['sucesso'] = 'Doador cadastrado com sucesso!';
-            header('Location: /sysmeal/doador/listar');
-            exit;
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+            $doador = $this->doadorService->criarDoador($dados);
+
+            // CONVERTE MODEL → ARRAY
+            return $this->json(true, "Doador criado com sucesso", $doador->toArray());
         } catch (Exception $e) {
-            // Exibir formulário com erro
-            $this->doadorTemplate->formulario($_POST, $e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Exibir detalhes de um doador
     public function ver()
     {
-        $id = $this->getId();
-
         try {
+            $id = $this->getId();
             $doador = $this->doadorService->buscarPorId($id);
-            $this->doadorTemplate->detalhes($doador);
+
+            return $this->json(true, "Doador encontrado", $doador->toArray());
         } catch (Exception $e) {
-            $this->doadorTemplate->erro($e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Exibir formulário de edição
-    public function editar()
-    {
-        $id = $this->getId();
-
-        try {
-            $doador = $this->doadorService->buscarPorId($id);
-            $this->doadorTemplate->formulario($doador->toArray(), null, true);
-        } catch (Exception $e) {
-            $this->doadorTemplate->erro($e->getMessage());
-        }
-    }
-
-    // Processar atualização de doador
     public function atualizar()
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: /doador/listar');
-            exit;
-        }
-
-        $id = $this->getId();
-
         try {
-            $doador = $this->doadorService->atualizarDoador($id, $_POST);
+            if ($_SERVER['REQUEST_METHOD'] !== 'PUT' && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use PUT.");
+            }
 
-            $_SESSION['sucesso'] = 'Doador atualizado com sucesso!';
-            header('Location: /sysmeal/doador/listar/' . $doador->getId());
-            exit;
+            $id = $this->getId();
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+
+            $doador = $this->doadorService->atualizarDoador($id, $dados);
+
+            return $this->json(true, "Doador atualizado com sucesso", $doador->toArray());
         } catch (Exception $e) {
-            $this->doadorTemplate->formulario($_POST, $e->getMessage(), true, $id);
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Excluir doador
+    // EXCLUIR
     public function excluir()
     {
-        $id = $this->getId();
-
         try {
+            if ($_SERVER['REQUEST_METHOD'] !== 'DELETE') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use DELETE.");
+            }
+
+            $id = $this->getId();
             $this->doadorService->excluirDoador($id);
 
-            $_SESSION['sucesso'] = 'Doador excluído com sucesso!';
-            header('Location: /sysmeal/doador/listar');
-            exit;
+            return $this->json(true, "Doador excluído com sucesso");
         } catch (Exception $e) {
-            $_SESSION['erro'] = $e->getMessage();
-            header('Location: /sysmeal/doador/ver/' . $id);
-            exit;
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Método auxiliar para pegar ID da URL
-    private function getId() {
-        if (!isset($_GET['param'])) {
-            throw new Exception("Parâmetro não fornecido");
+    // MÉTODO AUXILIAR PARA PEGAR ID NAS ROTAS
+    private function getId()
+    {
+        if (isset($_GET['id']) && is_numeric($_GET['id'])) {
+            return (int) $_GET['id'];
         }
-    
-        $parts = explode('/', $_GET['param']); // ["doador", "excluir", "2"]
-    
-        if (isset($parts[2]) && is_numeric($parts[2])) {
-            return (int)$parts[2];
+
+        if (isset($_GET['param'])) {
+            $parts = explode('/', $_GET['param']);
+            if (isset($parts[2]) && is_numeric($parts[2])) {
+                return (int) $parts[2];
+            }
         }
-    
+
         throw new Exception("ID não fornecido ou inválido");
-    }    
+    }
+
+    // PATCH - Atualização parcial
+    public function patch()
+    {
+        try {
+            if ($_SERVER['REQUEST_METHOD'] !== 'PATCH') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use PATCH.");
+            }
+
+            $id = $this->getId();
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+
+            $doador = $this->doadorService->patchDoador($id, $dados);
+
+            return $this->json(true, "Doador atualizado parcialmente com sucesso", $doador->toArray());
+        } catch (Exception $e) {
+            return $this->json(false, $e->getMessage());
+        }
+    }
+
+    private function json(bool $status, string $mensagem, $dados = null)
+    {
+        return [
+            "status" => $status,
+            "mensagem" => $mensagem,
+            "dados" => $dados
+        ];
+    }
 }

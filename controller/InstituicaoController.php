@@ -4,141 +4,153 @@ namespace controller;
 
 use Exception;
 use service\InstituicaoService;
-use template\InstituicaoTemplate;
 
 class InstituicaoController
 {
     private InstituicaoService $instituicaoService;
-    private InstituicaoTemplate $instituicaoTemplate;
 
     public function __construct()
     {
         $this->instituicaoService = new InstituicaoService();
-        $this->instituicaoTemplate = new InstituicaoTemplate();
+        header('Content-Type: application/json; charset=utf-8');
     }
 
-    // Página inicial - lista todos as instituições
+    // Rota padrão
     public function index()
     {
-        $this->listar();
+        return $this->listar();
     }
 
-    // Listar todos as instituições
+    // LISTAR TODAS
     public function listar()
     {
         try {
             $instituicoes = $this->instituicaoService->listarTodos();
-            $this->instituicaoTemplate->listar($instituicoes);
+            return $this->json(true, "Lista de instituições obtida com sucesso", $instituicoes);
         } catch (Exception $e) {
-            $this->instituicaoTemplate->erro($e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Exibir formulário de cadastro
-    public function novo()
-    {
-        $this->instituicaoTemplate->formulario();
-    }
-
-    // Processar cadastro de nova instituição
+    // CRIAR
     public function criar()
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: /instituicao/novo');
-            exit;
-        }
-
         try {
-            $instituicao = $this->instituicaoService->criarInstituicao($_POST);
-            print_r($instituicao);
+            if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use POST.");
+            }
 
-            // Redirecionar com sucesso
-            $_SESSION['sucesso'] = 'Instituição cadastrada com sucesso!';
-            header('Location: /sysmeal/instituicao/listar');
-            exit;
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+
+            $instituicao = $this->instituicaoService->criarInstituicao($dados);
+
+            return $this->json(true, "Instituição criada com sucesso", $instituicao);
         } catch (Exception $e) {
-            // Exibir formulário com erro
-            $this->instituicaoTemplate->formulario($_POST, $e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Exibir detalhes de uma instituição
+    // VER UMA INSTITUIÇÃO
     public function ver()
     {
-        $id = $this->getId();
-
         try {
+            $id = $this->getId();
             $instituicao = $this->instituicaoService->buscarPorId($id);
-            $this->instituicaoTemplate->detalhes($instituicao);
+
+            return $this->json(true, "Instituição encontrada", $instituicao->toArray());
         } catch (Exception $e) {
-            $this->instituicaoTemplate->erro($e->getMessage());
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Exibir formulário de edição
-    public function editar()
-    {
-        $id = $this->getId();
-
-        try {
-            $instituicao = $this->instituicaoService->buscarPorId($id);
-            $this->instituicaoTemplate->formulario($instituicao->toArray(), null, true);
-        } catch (Exception $e) {
-            $this->instituicaoTemplate->erro($e->getMessage());
-        }
-    }
-
-    // Processar atualização de instituição
+    // ATUALIZAR UMA INSTITUIÇÃO
     public function atualizar()
     {
-        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-            header('Location: /instituicao/listar');
-            exit;
-        }
-
-        $id = $this->getId();
-
         try {
-            $instituicao = $this->instituicaoService->atualizarInstituicao($id, $_POST);
+            if ($_SERVER['REQUEST_METHOD'] !== 'PUT' && $_SERVER['REQUEST_METHOD'] !== 'POST') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use PUT.");
+            }
 
-            $_SESSION['sucesso'] = 'Instituição atualizada com sucesso!';
-            header('Location: /sysmeal/instituicao/listar/' . $instituicao->getId());
-            exit;
+            $id = $this->getId();
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+
+            $instituicao = $this->instituicaoService->atualizarInstituicao($id, $dados);
+
+            return $this->json(true, "Instituição atualizada com sucesso", $instituicao);
         } catch (Exception $e) {
-            $this->instituicaoTemplate->formulario($_POST, $e->getMessage(), true, $id);
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Excluir instituição
+    // EXCLUIR
     public function excluir()
     {
-        $id = $this->getId();
-
         try {
+            if ($_SERVER['REQUEST_METHOD'] !== 'DELETE') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use DELETE.");
+            }
+
+            $id = $this->getId();
             $this->instituicaoService->excluirInstituicao($id);
 
-            $_SESSION['sucesso'] = 'Instituição excluída com sucesso!';
-            header('Location: /sysmeal/instituicao/listar');
-            exit;
+            return $this->json(true, "Instituição excluída com sucesso");
         } catch (Exception $e) {
-            $_SESSION['erro'] = $e->getMessage();
-            header('Location: /sysmeal/instituicao/ver/' . $id);
-            exit;
+            return $this->json(false, $e->getMessage());
         }
     }
 
-    // Método auxiliar para pegar ID da URL
-    private function getId() {
-        if (!isset($_GET['param'])) {
-            throw new Exception("Parâmetro não fornecido");
+    // MÉTODO PARA OBTER O ID DA ROTA
+    private function getId()
+    {
+        // Suporta ...?id=9
+        if (isset($_GET['id']) && is_numeric($_GET['id'])) {
+            return (int) $_GET['id'];
         }
-    
-        $parts = explode('/', $_GET['param']); // ["doador", "excluir", "2"]
-    
-        if (isset($parts[2]) && is_numeric($parts[2])) {
-            return (int)$parts[2];
+
+        // Suporta /instituicao/ver/9
+        if (isset($_GET['param'])) {
+            $parts = explode('/', $_GET['param']);
+            if (isset($parts[2]) && is_numeric($parts[2])) {
+                return (int) $parts[2];
+            }
         }
-    
+
         throw new Exception("ID não fornecido ou inválido");
-    }    
+    }
+
+    
+    // PATCH - Atualização parcial
+    public function patch()
+    {
+        try {
+            if ($_SERVER['REQUEST_METHOD'] !== 'PATCH') {
+                http_response_code(405);
+                return $this->json(false, "Método inválido. Use PATCH.");
+            }
+
+            $id = $this->getId();
+            $dados = json_decode(file_get_contents("php://input"), true) ?? $_POST;
+
+            $instituicao = $this->instituicaoService->patchInstituicao($id, $dados);
+
+            return $this->json(true, "Instituição atualizada parcialmente com sucesso", $instituicao->toArray());
+        } catch (Exception $e) {
+            return $this->json(false, $e->getMessage());
+        }
+    }
+
+    // PADRÃO JSON
+    private function json(bool $status, string $mensagem, $dados = null)
+    {
+        echo json_encode([
+            "status" => $status,
+            "mensagem" => $mensagem,
+            "dados" => $dados
+        ], JSON_UNESCAPED_UNICODE);
+
+        exit;
+    }
 }
